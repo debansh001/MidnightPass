@@ -13,7 +13,7 @@
     <img src="https://img.shields.io/badge/TailwindCSS-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white" alt="TailwindCSS">
   </p>
 
-  ### [🔗 Live Demo](https://midnightpass.vercel.app) | [📺 Demo Video](https://www.youtube.com/watch?v=dQw4w9WgXcQ)
+  ### [🔗 Live Demo](https://midnightpass-preview.vercel.app/) | [📺 Demo Video](https://www.youtube.com/watch?v=dQw4w9WgXcQ)
 </div>
 
 ---
@@ -47,9 +47,43 @@ This separation ensures that the blockchain only stores cryptographic commitment
 ## 📸 Product Screenshots
 
 <div align="center">
-  <p><i>[ Space for product screenshots ]</i></p>
-  <!-- <img src="screenshot1.png" alt="Screenshot 1" width="400"> -->
-  <!-- <img src="screenshot2.png" alt="Screenshot 2" width="400"> -->
+  <img src="assets/PROJECT/landing-page.png" alt="Landing Page" width="800">
+  <p><i>The landing page welcoming users to the Midnight Pass privacy-first application.</i></p>
+  
+  <br>
+
+  <img src="assets/PROJECT/onboarding.png" alt="Onboarding" width="800">
+  <p><i>Seamless onboarding flow for both organizers and attendees.</i></p>
+  
+  <br>
+
+  <img src="assets/PROJECT/acess-portal.png" alt="Access Portal" width="800">
+  <p><i>The access portal where users can choose their role to manage or join events.</i></p>
+
+  <br>
+
+  <img src="assets/PROJECT/organiser-dashboard.png" alt="Organizer Dashboard" width="800">
+  <p><i>The Organizer Dashboard where hosts can deploy new party contracts with entry fees and deadlines.</i></p>
+
+  <br>
+
+  <img src="assets/PROJECT/organizer-postdeploy.png" alt="Organizer Post Deploy" width="800">
+  <p><i>Post-deployment view allowing the organizer to track RSVPs, start the party, and claim fees.</i></p>
+
+  <br>
+
+  <img src="assets/PROJECT/joiner-dashboard.png" alt="Joiner Dashboard" width="800">
+  <p><i>The Joiner Dashboard where attendees can privately RSVP to an event.</i></p>
+
+  <br>
+
+  <img src="assets/PROJECT/joiner-going.png" alt="Joiner Going" width="800">
+  <p><i>Status confirmation showing the attendee is successfully RSVP'd while retaining full privacy.</i></p>
+
+  <br>
+
+  <img src="assets/PROJECT/joiner-checkin.png" alt="Joiner Check-In" width="800">
+  <p><i>The Check-In phase where attendees cross the privacy boundary to reveal their identity and pay the fee.</i></p>
 </div>
 
 ---
@@ -64,10 +98,26 @@ The core of Midnight Pass is the `private-party.compact` contract, written in Mi
 - `startParty`: The organizer officially starts the event, allowing check-ins to begin.
 - `checkIn`: An attendee crosses the privacy boundary, proving they were on the RSVP list, paying the unshielded entry fee, and revealing their address on-chain.
 - `closeEntry` / `claimFees`: The organizer closes the doors and claims the accumulated entry fees via an unshielded token transfer.
+### Live Network Data
+
+| Detail | Link |
+| :--- | :--- |
+| **Contract Details** | [`c1cd2411...41d58`](https://explorer.preview.midnight.network/contracts/c1cd2411528b6fb6cebaf55821fd22fdb60111d0ca99e0943945475ff0e41d58) |
+| **Transaction Summary** | [`ff9ffd04...8c218`](https://explorer.preview.midnight.network/transactions/ff9ffd0475948b7f79a4b1a3382f641538bc2949a3f3641a64089260f448c218) |
 
 <div align="center">
-  <p><i>[ Space for contract deployment and execution images ]</i></p>
-  <!-- <img src="deployment1.png" alt="Deployment 1" width="400"> -->
+  <img src="assets/CONTRACT/contract-deploy.png" alt="Contract Deployment" width="800">
+  <p><i>Deploying the smart contract on the Midnight Network to initialize the party state.</i></p>
+
+  <br>
+
+  <img src="assets/CONTRACT/contract-close-info.png" alt="Contract Close Info" width="800">
+  <p><i>Executing the state transition to close the doors securely on-chain.</i></p>
+
+  <br>
+
+  <img src="assets/CONTRACT/keys.png" alt="Zero-Knowledge Keys" width="800">
+  <p><i>Local generation of Zero-Knowledge proving keys for secure, private client-side transactions.</i></p>
 </div>
 
 ---
@@ -140,8 +190,8 @@ npm run test:local
 ```
 
 <div align="center">
-  <p><i>[ Space for screenshot of passed test cases ]</i></p>
-  <!-- <img src="tests.png" alt="Test Cases" width="600"> -->
+  <img src="assets/TEST/test-result.png" alt="Test Cases" width="800">
+  <p><i>Successful execution of automated unit tests validating the core logic.</i></p>
 </div>
 
 ---
