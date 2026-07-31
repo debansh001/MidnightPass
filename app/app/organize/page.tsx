@@ -77,7 +77,7 @@ export default function OrganizePage() {
         type: label,
         status: 'success',
         timestamp: new Date(),
-        contractAddress: result?.contractAddress || contractAddress,
+        contractAddress: (result as any)?.contractAddress || contractAddress,
       }, ...prev]);
     } catch (e) {
       setTxHistory(prev => [{ id: txId, type: label, status: 'error', error: String(e), timestamp: new Date() }, ...prev]);
@@ -289,10 +289,17 @@ export default function OrganizePage() {
                 className="glow-button rounded-xl bg-white/10 hover:bg-white/20 px-4 py-4 font-medium border border-white/20 disabled:opacity-50 transition-all text-zinc-100 disabled:bg-white/5 disabled:text-zinc-500 disabled:border-white/5">
                 Close Doors
               </button>
-              <button type="button" onClick={onClaimFees} disabled={isBusy || status?.partyState !== 'DOORS_CLOSED'}
-                className="glow-button rounded-xl bg-emerald-600/30 hover:bg-emerald-600/50 px-4 py-4 font-medium border border-emerald-400/30 disabled:opacity-50 transition-all text-emerald-100 disabled:bg-emerald-900/30 disabled:text-emerald-500/50 disabled:border-emerald-800/30">
-                Claim Fees
-              </button>
+              <div className="relative group">
+                <button type="button" onClick={onClaimFees} disabled={isBusy || status?.partyState !== 'DOORS_CLOSED' || status?.checkedInCount === 0}
+                  className="glow-button w-full rounded-xl bg-purple-600/20 hover:bg-purple-600/40 px-4 py-5 font-bold tracking-wide border border-purple-400/40 disabled:opacity-30 text-lg transition-all text-purple-200">
+                  Claim Fees
+                </button>
+                <div className="absolute -bottom-10 left-0 right-0 text-center opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
+                  <span className="bg-black/80 text-purple-200 text-xs px-3 py-1.5 rounded-md border border-purple-400/30 whitespace-nowrap">
+                    {status?.checkedInCount === 0 ? 'No guests checked in to claim fees from' : 'Withdraw all collected Stars'}
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         )}

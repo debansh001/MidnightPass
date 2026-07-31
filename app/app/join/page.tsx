@@ -96,7 +96,7 @@ export default function JoinPage() {
         type: label,
         status: 'success',
         timestamp: new Date(),
-        contractAddress: result?.contractAddress || contractAddress,
+        contractAddress: (result as any)?.contractAddress || contractAddress,
       }, ...prev]);
     } catch (e) {
       setTxHistory(prev => [{ id: txId, type: label, status: 'error', error: String(e), timestamp: new Date() }, ...prev]);
