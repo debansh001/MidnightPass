@@ -14,17 +14,44 @@ import {
 import { generateSecret, loadSecret, saveSecret } from '@/lib/secret';
 import TxCard, { TxLoadingCard, TxRecord } from '@/components/TxCard';
 
+type PartyRecord = {
+  id: string;
+  contractAddress: string;
+  name: string;
+  description: string | null;
+  entryFee: number;
+  deadline: string | null;
+  createdAt: string;
+  _count?: { rsvps: number };
+};
+
 export default function OrganizePage() {
   const { session, busy: walletBusy } = useWallet();
   const [contractAddress, setContractAddress] = useState('');
+  
+  const [partyName, setPartyName] = useState('');
+  const [partyDesc, setPartyDesc] = useState('');
   const [partySize, setPartySize] = useState('2');
   const [entryFee, setEntryFee] = useState('5');
+  const [deadline, setDeadline] = useState('');
+
   const [status, setStatus] = useState<Awaited<ReturnType<typeof fetchPartyState>> | null>(null);
   const [busy, setBusy] = useState(false);
   const [deployingLabel, setDeployingLabel] = useState<string | null>(null);
   const [txHistory, setTxHistory] = useState<TxRecord[]>([]);
+  const [myParties, setMyParties] = useState<PartyRecord[]>([]);
 
   const isBusy = walletBusy || busy;
+
+  const refreshParties = useCallback(async () => {
+    if (!session) return;
+    try {
+      const res = await fetch(`/api/parties?organizerAddress=${session.unshieldedAddress}`);
+      if (res.ok) setMyParties(await res.json());
+    } catch (e) {
+      console.error('Failed to fetch parties', e);
+    }
+  }, [session]);
 
   const refresh = useCallback(async () => {
     if (!session || !contractAddress) return;
@@ -35,6 +62,7 @@ export default function OrganizePage() {
     }
   }, [session, contractAddress]);
 
+  useEffect(() => { void refreshParties(); }, [refreshParties]);
   useEffect(() => { void refresh(); }, [refresh]);
 
   async function guard(label: string, fn: () => Promise<{ contractAddress?: string } | void>) {
@@ -49,7 +77,7 @@ export default function OrganizePage() {
         type: label,
         status: 'success',
         timestamp: new Date(),
-        contractAddress: result?.contractAddress,
+        contractAddress: result?.contractAddress || contractAddress,
       }, ...prev]);
     } catch (e) {
       setTxHistory(prev => [{ id: txId, type: label, status: 'error', error: String(e), timestamp: new Date() }, ...prev]);
@@ -63,8 +91,23 @@ export default function OrganizePage() {
     if (!session) throw new Error('Wallet not connected');
     const secret = generateSecret();
     const addr = await deployParty(session, Number(partySize), Number(entryFee), secret);
+    
+    await fetch('/api/parties', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contractAddress: addr,
+        organizerAddress: session.unshieldedAddress,
+        name: partyName || `Party ${addr.slice(0, 8)}`,
+        description: partyDesc,
+        entryFee,
+        deadline,
+      })
+    });
+
     setContractAddress(addr);
     saveSecret('organizer', addr, secret);
+    await refreshParties();
     return { contractAddress: addr };
   });
 
@@ -99,9 +142,9 @@ export default function OrganizePage() {
   }
 
   return (
-    <div className="w-full max-w-4xl mx-auto px-4 fade-in">
+    <div className="w-full max-w-4xl mx-auto px-4 fade-in pb-20">
       <Link href="/app" className="inline-flex items-center gap-2 text-sm text-zinc-500 hover:text-zinc-300 transition-colors mb-6">
-        <span>←</span> Back to Dashboard
+        <span>←</span> Back to Main Menu
       </Link>
 
       <div className="glass-card w-full p-6 sm:p-10 relative overflow-hidden shadow-2xl border-t border-brand/30">
@@ -116,29 +159,88 @@ export default function OrganizePage() {
         </div>
 
         {!contractAddress ? (
-          <div className="space-y-6 bg-black/20 p-8 rounded-2xl border border-white/5 relative z-10">
-            <h3 className="text-lg font-medium text-zinc-200">Create New Party</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              <div className="space-y-2">
-                <label className="text-xs text-zinc-400 font-semibold uppercase tracking-widest ml-1">Max Guests</label>
-                <input value={partySize} onChange={(e) => setPartySize(e.target.value)} type="number" min="1"
-                  className="glass-input w-full rounded-xl px-4 py-3 text-zinc-100" />
+          <div className="space-y-8 relative z-10">
+            {myParties.length > 0 && (
+              <div className="space-y-4">
+                <h3 className="text-lg font-medium text-zinc-200">My Hosted Parties</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {myParties.map(p => (
+                    <button
+                      key={p.id}
+                      onClick={() => setContractAddress(p.contractAddress)}
+                      className="text-left bg-black/40 border border-white/5 hover:border-brand/50 p-4 rounded-xl transition-all hover:-translate-y-1 group"
+                    >
+                      <h4 className="font-bold text-white text-lg mb-1 truncate">{p.name}</h4>
+                      <p className="text-xs text-zinc-400 font-mono mb-3 truncate">{p.contractAddress}</p>
+                      
+                      <div className="flex items-center justify-between mt-auto pt-3 border-t border-white/5">
+                        <div className="text-xs">
+                          <span className="text-zinc-500">RSVPs: </span>
+                          <span className="text-zinc-300 font-bold">{p._count?.rsvps || 0}</span>
+                        </div>
+                        <div className="text-xs">
+                          <span className="text-zinc-500">Fee: </span>
+                          <span className="text-cyan-400 font-bold">{p.entryFee}</span>
+                        </div>
+                      </div>
+                      {p.deadline && (
+                        <div className="text-[10px] text-zinc-500 mt-2">
+                          Deadline: {new Date(p.deadline).toLocaleString()}
+                        </div>
+                      )}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="space-y-2">
-                <label className="text-xs text-zinc-400 font-semibold uppercase tracking-widest ml-1">Entry Fee (Stars)</label>
-                <input value={entryFee} onChange={(e) => setEntryFee(e.target.value)} type="number" min="1"
-                  className="glass-input w-full rounded-xl px-4 py-3 text-zinc-100" />
-                <p className="text-[10px] text-zinc-500 ml-1">1 Star = 1 tNIGHT token</p>
+            )}
+
+            <div className="space-y-6 bg-black/20 p-8 rounded-2xl border border-white/5 relative z-10">
+              <h3 className="text-lg font-medium text-zinc-200">Create New Party</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div className="space-y-2 sm:col-span-2">
+                  <label className="text-xs text-zinc-400 font-semibold uppercase tracking-widest ml-1">Party Name</label>
+                  <input value={partyName} onChange={(e) => setPartyName(e.target.value)} type="text" placeholder="e.g. Secret Midnight Rave"
+                    className="glass-input w-full rounded-xl px-4 py-3 text-zinc-100" />
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <label className="text-xs text-zinc-400 font-semibold uppercase tracking-widest ml-1">Description (Optional)</label>
+                  <input value={partyDesc} onChange={(e) => setPartyDesc(e.target.value)} type="text"
+                    className="glass-input w-full rounded-xl px-4 py-3 text-zinc-100" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs text-zinc-400 font-semibold uppercase tracking-widest ml-1">Max Guests</label>
+                  <input value={partySize} onChange={(e) => setPartySize(e.target.value)} type="number" min="1"
+                    className="glass-input w-full rounded-xl px-4 py-3 text-zinc-100" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs text-zinc-400 font-semibold uppercase tracking-widest ml-1">Entry Fee (Stars)</label>
+                  <input value={entryFee} onChange={(e) => setEntryFee(e.target.value)} type="number" min="1"
+                    className="glass-input w-full rounded-xl px-4 py-3 text-zinc-100" />
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <label className="text-xs text-zinc-400 font-semibold uppercase tracking-widest ml-1">RSVP Deadline</label>
+                  <input value={deadline} onChange={(e) => setDeadline(e.target.value)} type="datetime-local"
+                    className="glass-input w-full rounded-xl px-4 py-3 text-zinc-100" />
+                </div>
               </div>
+              <button type="button" onClick={onDeploy} disabled={isBusy || !partyName}
+                className="glow-button w-full rounded-xl bg-gradient-to-r from-brand to-brand-dark px-4 py-4 font-bold tracking-wide hover:shadow-[0_0_20px_rgba(168,85,247,0.4)] transition-all disabled:opacity-50 mt-2 text-white">
+                {isBusy ? 'Deploying to network...' : 'Deploy Party Contract'}
+              </button>
             </div>
-            <button type="button" onClick={onDeploy} disabled={isBusy}
-              className="glow-button w-full rounded-xl bg-gradient-to-r from-brand to-brand-dark px-4 py-4 font-bold tracking-wide hover:shadow-[0_0_20px_rgba(168,85,247,0.4)] transition-all disabled:opacity-50 mt-2 text-white">
-              {isBusy ? 'Deploying to network...' : 'Deploy Party Contract'}
-            </button>
           </div>
         ) : (
           <div className="space-y-8 relative z-10">
             
+            <div className="flex items-center justify-between">
+              <button onClick={() => setContractAddress('')} className="text-sm text-zinc-400 hover:text-white transition-colors">
+                ← Back to Parties
+              </button>
+              <h3 className="text-lg font-bold text-white">
+                {myParties.find(p => p.contractAddress === contractAddress)?.name || 'Manage Party'}
+              </h3>
+            </div>
+
             {/* Contract Info */}
             <div className="p-4 border border-brand/20 bg-brand/5 rounded-xl">
               <label className="text-xs font-semibold text-brand uppercase tracking-widest block mb-2">Your Party Address (Share this!)</label>
@@ -196,7 +298,6 @@ export default function OrganizePage() {
         )}
       </div>
 
-      {/* Loading card — shown while any tx is in-flight */}
       {deployingLabel && (
         <div className="mt-6">
           <TxLoadingCard label={deployingLabel} />
