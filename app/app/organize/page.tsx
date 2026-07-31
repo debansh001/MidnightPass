@@ -9,6 +9,7 @@ import {
   closeEntry,
   claimFees,
   fetchPartyState,
+  userAddressFromSession,
 } from '@/lib/party';
 import { generateSecret, loadSecret, saveSecret } from '@/lib/secret';
 import TxCard, { TxRecord } from '@/components/TxCard';
@@ -75,7 +76,7 @@ export default function OrganizePage() {
     if (!session || !contractAddress) return;
     const secret = loadSecret('organizer', contractAddress);
     if (!secret) throw new Error('No organizer secret found for this contract in this browser');
-    await claimFees(session, contractAddress, session.unshieldedAddress, secret);
+    await claimFees(session, contractAddress, userAddressFromSession(session), secret);
   });
 
   if (!session) {

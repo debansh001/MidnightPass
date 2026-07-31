@@ -1,13 +1,13 @@
 import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
 import { FetchZkConfigProvider } from '@midnight-ntwrk/midnight-js-fetch-zk-config-provider';
+import { createProofProvider } from '@midnight-ntwrk/midnight-js-types';
 import { setNetworkId } from '@midnight-ntwrk/midnight-js-network-id';
 
 export type NetworkName = 'preprod' | 'preview';
 
-// Single source of truth for network — change this, not any hardcoded
-// 'preprod' string elsewhere in the app, if you target a different network.
-export const DEFAULT_NETWORK: NetworkName = (process.env.NEXT_PUBLIC_NETWORK_ID as NetworkName) || 'preprod';
-export const CRYPTO_NETWORK = 'testnet';
+export const DEFAULT_NETWORK: NetworkName =
+  (process.env.NEXT_PUBLIC_NETWORK_ID as NetworkName) || 'preview';
+export const CRYPTO_NETWORK = 'preview';
 setNetworkId(CRYPTO_NETWORK);
 
 export interface NetworkConfig {
@@ -37,14 +37,21 @@ export interface ConnectedSession {
   config: NetworkConfig;
   providers: {
     walletProvider: any;
+    midnightProvider: any;
+    proofProvider: any;
     zkConfigProvider: any;
     privateStateProvider: any;
     publicDataProvider: any;
   };
+  walletApi: any;
 }
 
+// ─── helpers ────────────────────────────────────────────────────────────────
+
 export function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 export function fromHex(hex: string): Uint8Array {
@@ -56,18 +63,6 @@ export function fromHex(hex: string): Uint8Array {
   return out;
 }
 
-// Wallet APIs return coin public keys in inconsistent shapes depending on
-// wallet version — normalize all of them to a 32-byte Uint8Array.
-export function coinPublicKeyToBytes(cpk: unknown): Uint8Array {
-  if (cpk instanceof Uint8Array) return cpk;
-  if (typeof cpk === 'string') return fromHex(cpk);
-  if (Array.isArray(cpk)) return new Uint8Array(cpk);
-  if (cpk && typeof cpk === 'object' && 'bytes' in (cpk as any)) {
-    return coinPublicKeyToBytes((cpk as any).bytes);
-  }
-  throw new Error(`Unrecognized coin public key shape: ${JSON.stringify(cpk)}`);
-}
-
 export async function detectWallet(): Promise<any> {
   const w = (window as any).midnight;
   if (!w) throw new Error('No Midnight-compatible wallet found in window.midnight');
@@ -76,6 +71,8 @@ export async function detectWallet(): Promise<any> {
   if (!first) throw new Error('window.midnight is present but empty');
   return first;
 }
+
+// ─── private state provider ─────────────────────────────────────────────────
 
 function createPrivateStateProvider() {
   const store = new Map<string, unknown>();
@@ -92,9 +89,8 @@ function createPrivateStateProvider() {
   };
 }
 
-// The default indexer provider throws on `offset: null` against the
-// preprod/preview indexer. This wraps it with a raw fetch that
-// omits the offending field.
+// ─── patched public data provider ───────────────────────────────────────────
+
 function createPatchedPublicDataProvider(queryUrl: string, subscriptionUrl: string) {
   const base = indexerPublicDataProvider(queryUrl, subscriptionUrl);
   return {
@@ -106,9 +102,7 @@ function createPatchedPublicDataProvider(queryUrl: string, subscriptionUrl: stri
         body: JSON.stringify({
           query: `
             query ContractState($address: String!) {
-              contractAction(address: $address) {
-                state
-              }
+              contractAction(address: $address) { state }
             }
           `,
           variables: { address: contractAddress },
@@ -120,6 +114,8 @@ function createPatchedPublicDataProvider(queryUrl: string, subscriptionUrl: stri
     },
   };
 }
+
+// ─── poll for state ──────────────────────────────────────────────────────────
 
 export async function pollForState(
   queryUrl: string,
@@ -147,6 +143,8 @@ export async function pollForState(
   throw new Error(`Timed out waiting for contract state at ${contractAddress}`);
 }
 
+// ─── createConnectedSession ──────────────────────────────────────────────────
+
 export async function createConnectedSession(
   walletApi: any,
   zkPath: string,
@@ -154,13 +152,12 @@ export async function createConnectedSession(
 ): Promise<ConnectedSession> {
   setNetworkId(CRYPTO_NETWORK);
   const config = NETWORKS[network];
-  let coinPublicKeyStr: string = '';
-  let encPublicKeyStr: string = '';
-  let unshieldedAddress: string = '';
+  let coinPublicKeyStr = '';
+  let encPublicKeyStr = '';
+  let unshieldedAddress = '';
 
-  // Retry loop for the "Syncing" vulnerability
-  let retries = 5;
-  while (retries > 0) {
+  // Retry loop — wallet may be syncing on first connect
+  for (let retries = 5; retries > 0; retries--) {
     try {
       if (typeof walletApi.getShieldedAddresses === 'function') {
         const shielded = await walletApi.getShieldedAddresses();
@@ -172,14 +169,11 @@ export async function createConnectedSession(
         let state: any;
         if (typeof walletApi.state === 'function') {
           state = await walletApi.state();
-        } else if (walletApi.state && typeof walletApi.state.subscribe === 'function') {
-          state = await new Promise((resolve, reject) => {
+        } else if (walletApi.state?.subscribe) {
+          state = await new Promise((res, rej) => {
             const sub = walletApi.state.subscribe({
-              next: (val: any) => {
-                resolve(val);
-                setTimeout(() => sub.unsubscribe(), 0);
-              },
-              error: reject
+              next: (v: any) => { res(v); setTimeout(() => sub.unsubscribe(), 0); },
+              error: rej,
             });
           });
         } else {
@@ -189,39 +183,90 @@ export async function createConnectedSession(
         encPublicKeyStr = state.encryptionPublicKey ?? coinPublicKeyStr;
         unshieldedAddress = state.address ?? state.unshieldedAddress;
       }
-      break; // Success, exit retry loop
+      break;
     } catch (err: any) {
       if (retries === 1) throw err;
-      retries--;
-      await new Promise(r => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, 1000));
     }
   }
 
-  const coinPubBytes = coinPublicKeyToBytes(coinPublicKeyStr);
-  const walletProvider = {
-    coinPublicKey: coinPubBytes,
-    getCoinPublicKey: async () => coinPublicKeyStr,
-    getEncryptionPublicKey: async () => encPublicKeyStr,
-    balanceTx: (tx: unknown) => {
-      if (typeof walletApi.balanceTransaction === 'function') {
-        return walletApi.balanceTransaction(tx);
-      } else if (typeof walletApi.balanceUnsealedTransaction === 'function') {
-        return walletApi.balanceUnsealedTransaction(tx, { payFees: true });
-      } else {
-        throw new Error("No balance transaction method found on walletApi");
-      }
-    },
-    submitTx: (tx: unknown) => walletApi.submitTransaction(tx),
-  };
-
+  // ── ZK config provider ───────────────────────────────────────────────────
   const zkConfigUrl = new URL(zkPath, window.location.origin).toString();
   const zkConfigProvider = new FetchZkConfigProvider(zkConfigUrl, fetch.bind(globalThis));
+
+  // ── Proof provider — delegate proving to the 1AM wallet ─────────────────
+  //    getProvingProvider bridges our ZK keys into the wallet's WASM prover.
+  //    The wallet popup fires during prove() when the user is asked to confirm.
+  const keyMaterialProvider = {
+    getZKIR: (loc: string) =>
+      zkConfigProvider.getZKIR(loc as any) as Promise<Uint8Array>,
+    getProverKey: (loc: string) =>
+      zkConfigProvider.getProverKey(loc as any) as Promise<Uint8Array>,
+    getVerifierKey: (loc: string) =>
+      zkConfigProvider.getVerifierKey(loc as any) as Promise<Uint8Array>,
+  };
+  const provingProvider = await walletApi.getProvingProvider(keyMaterialProvider);
+  const proofProvider = createProofProvider(provingProvider);
+
+  // ── Wallet provider ──────────────────────────────────────────────────────
+  //    balanceTx receives an UnboundTransaction (WASM object with .serialize()).
+  //    The wallet's balanceUnsealedTransaction expects a hex string, so we
+  //    serialize first. This is where the wallet popup will appear.
+  const walletProvider = {
+    getCoinPublicKey: () => coinPublicKeyStr,
+    getEncryptionPublicKey: () => encPublicKeyStr,
+
+    balanceTx: async (tx: any) => {
+      // Serialize the WASM UnboundTransaction → hex string
+      const serialized: Uint8Array = typeof tx.serialize === 'function'
+        ? tx.serialize()
+        : tx;
+      const hexTx = toHex(serialized);
+
+      // Send to wallet for balancing + signing → triggers popup
+      let result: any;
+      if (typeof walletApi.balanceUnsealedTransaction === 'function') {
+        result = await walletApi.balanceUnsealedTransaction(hexTx, { payFees: true });
+      } else if (typeof walletApi.balanceSealedTransaction === 'function') {
+        result = await walletApi.balanceSealedTransaction(hexTx, { payFees: true });
+      } else if (typeof walletApi.balanceTransaction === 'function') {
+        result = await walletApi.balanceTransaction(hexTx);
+      } else {
+        throw new Error('No balance transaction method found on walletApi');
+      }
+      // The wallet returns { tx: string } — extract the string
+      return typeof result === 'string' ? result : result?.tx ?? result;
+    },
+
+    submitTx: async (tx: any) => {
+      return walletApi.submitTransaction(typeof tx === 'string' ? tx : toHex(tx));
+    },
+  };
+
+  // ── Midnight provider ─────────────────────────────────────────────────────
+  const midnightProvider = {
+    submitTx: async (tx: any) => {
+      return walletApi.submitTransaction(typeof tx === 'string' ? tx : toHex(tx));
+    },
+  };
+
   const privateStateProvider = createPrivateStateProvider();
-  const publicDataProvider = createPatchedPublicDataProvider(config.indexerUri, config.indexerWsUri);
+  const publicDataProvider = createPatchedPublicDataProvider(
+    config.indexerUri,
+    config.indexerWsUri,
+  );
 
   return {
     unshieldedAddress,
     config,
-    providers: { walletProvider, zkConfigProvider, privateStateProvider, publicDataProvider },
+    walletApi,
+    providers: {
+      walletProvider,
+      midnightProvider,
+      proofProvider,
+      zkConfigProvider,
+      privateStateProvider,
+      publicDataProvider,
+    },
   };
 }

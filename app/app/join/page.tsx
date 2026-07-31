@@ -7,6 +7,7 @@ import {
   rsvp,
   checkIn,
   fetchPartyState,
+  userAddressFromSession,
 } from '@/lib/party';
 import { generateSecret, loadSecret, saveSecret } from '@/lib/secret';
 import TxCard, { TxRecord } from '@/components/TxCard';
@@ -52,14 +53,14 @@ export default function JoinPage() {
       secret = generateSecret();
       saveSecret('attendee', contractAddress, secret);
     }
-    await rsvp(session, contractAddress, session.unshieldedAddress, secret);
+    await rsvp(session, contractAddress, userAddressFromSession(session), secret);
   });
 
   const onCheckIn = () => guard('Check In', async () => {
     if (!session || !contractAddress) return;
     const secret = loadSecret('attendee', contractAddress);
     if (!secret) throw new Error('RSVP first — no attendee secret found for this contract');
-    await checkIn(session, contractAddress, session.unshieldedAddress, secret);
+    await checkIn(session, contractAddress, userAddressFromSession(session), secret);
   });
 
   if (!session) {
