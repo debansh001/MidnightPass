@@ -1,11 +1,14 @@
 import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
 import { FetchZkConfigProvider } from '@midnight-ntwrk/midnight-js-fetch-zk-config-provider';
+import { setNetworkId } from '@midnight-ntwrk/midnight-js-network-id';
 
 export type NetworkName = 'preprod' | 'preview';
 
 // Single source of truth for network — change this, not any hardcoded
 // 'preprod' string elsewhere in the app, if you target a different network.
 export const DEFAULT_NETWORK: NetworkName = (process.env.NEXT_PUBLIC_NETWORK_ID as NetworkName) || 'preprod';
+export const CRYPTO_NETWORK = 'testnet';
+setNetworkId(CRYPTO_NETWORK);
 
 export interface NetworkConfig {
   networkId: NetworkName;
@@ -149,17 +152,70 @@ export async function createConnectedSession(
   zkPath: string,
   network: NetworkName = DEFAULT_NETWORK,
 ): Promise<ConnectedSession> {
+  setNetworkId(CRYPTO_NETWORK);
   const config = NETWORKS[network];
-  const state = await walletApi.state();
-  const unshieldedAddress: string = state.address ?? state.unshieldedAddress;
+  let coinPublicKeyStr: string = '';
+  let encPublicKeyStr: string = '';
+  let unshieldedAddress: string = '';
 
+  // Retry loop for the "Syncing" vulnerability
+  let retries = 5;
+  while (retries > 0) {
+    try {
+      if (typeof walletApi.getShieldedAddresses === 'function') {
+        const shielded = await walletApi.getShieldedAddresses();
+        const unshielded = await walletApi.getUnshieldedAddress();
+        coinPublicKeyStr = shielded.shieldedCoinPublicKey;
+        encPublicKeyStr = shielded.shieldedEncryptionPublicKey ?? coinPublicKeyStr;
+        unshieldedAddress = unshielded.unshieldedAddress;
+      } else {
+        let state: any;
+        if (typeof walletApi.state === 'function') {
+          state = await walletApi.state();
+        } else if (walletApi.state && typeof walletApi.state.subscribe === 'function') {
+          state = await new Promise((resolve, reject) => {
+            const sub = walletApi.state.subscribe({
+              next: (val: any) => {
+                resolve(val);
+                setTimeout(() => sub.unsubscribe(), 0);
+              },
+              error: reject
+            });
+          });
+        } else {
+          state = walletApi.state;
+        }
+        coinPublicKeyStr = state.coinPublicKey;
+        encPublicKeyStr = state.encryptionPublicKey ?? coinPublicKeyStr;
+        unshieldedAddress = state.address ?? state.unshieldedAddress;
+      }
+      break; // Success, exit retry loop
+    } catch (err: any) {
+      if (retries === 1) throw err;
+      retries--;
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  }
+
+  const coinPubBytes = coinPublicKeyToBytes(coinPublicKeyStr);
   const walletProvider = {
-    coinPublicKey: coinPublicKeyToBytes(state.coinPublicKey),
-    balanceTx: (tx: unknown) => walletApi.balanceTransaction(tx),
+    coinPublicKey: coinPubBytes,
+    getCoinPublicKey: async () => coinPublicKeyStr,
+    getEncryptionPublicKey: async () => encPublicKeyStr,
+    balanceTx: (tx: unknown) => {
+      if (typeof walletApi.balanceTransaction === 'function') {
+        return walletApi.balanceTransaction(tx);
+      } else if (typeof walletApi.balanceUnsealedTransaction === 'function') {
+        return walletApi.balanceUnsealedTransaction(tx, { payFees: true });
+      } else {
+        throw new Error("No balance transaction method found on walletApi");
+      }
+    },
     submitTx: (tx: unknown) => walletApi.submitTransaction(tx),
   };
 
-  const zkConfigProvider = new FetchZkConfigProvider(zkPath);
+  const zkConfigUrl = new URL(zkPath, window.location.origin).toString();
+  const zkConfigProvider = new FetchZkConfigProvider(zkConfigUrl, fetch.bind(globalThis));
   const privateStateProvider = createPrivateStateProvider();
   const publicDataProvider = createPatchedPublicDataProvider(config.indexerUri, config.indexerWsUri);
 

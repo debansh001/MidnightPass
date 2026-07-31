@@ -1,7 +1,7 @@
 import { createUnprovenDeployTx, submitCallTxAsync, submitTxAsync } from '@midnight-ntwrk/midnight-js-contracts';
 import { getCompiledContract, getLedger, sampleSigningKey, ContractState } from '../contract/src/index';
 import type { ConnectedSession } from './midnight';
-import { fromHex, pollForState } from './midnight';
+import { fromHex, pollForState, CRYPTO_NETWORK } from './midnight';
 import { bech32ToUserAddress } from './address';
 
 const PRIVATE_STATE_ID = 'PrivatePartyState';
@@ -109,5 +109,5 @@ export async function fetchPartyState(queryUrl: string, contractAddress: string)
 }
 
 export function userAddressFromSession(session: ConnectedSession) {
-  return bech32ToUserAddress(session.unshieldedAddress, session.config.networkId);
+  return bech32ToUserAddress(session.unshieldedAddress, CRYPTO_NETWORK);
 }
