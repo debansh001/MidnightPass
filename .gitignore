@@ -5,6 +5,6 @@ node_modules
 .env
 .env*.local
 /prisma/migrations/
-/contract/src/managed/
-/public/zk/
+# /contract/src/managed/
+# /public/zk/
 .env.local

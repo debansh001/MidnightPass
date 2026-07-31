@@ -12,7 +12,7 @@ import {
   userAddressFromSession,
 } from '@/lib/party';
 import { generateSecret, loadSecret, saveSecret } from '@/lib/secret';
-import TxCard, { TxRecord } from '@/components/TxCard';
+import TxCard, { TxLoadingCard, TxRecord } from '@/components/TxCard';
 
 export default function OrganizePage() {
   const { session, busy: walletBusy } = useWallet();
@@ -21,6 +21,7 @@ export default function OrganizePage() {
   const [entryFee, setEntryFee] = useState('5');
   const [status, setStatus] = useState<Awaited<ReturnType<typeof fetchPartyState>> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deployingLabel, setDeployingLabel] = useState<string | null>(null);
   const [txHistory, setTxHistory] = useState<TxRecord[]>([]);
 
   const isBusy = walletBusy || busy;
@@ -36,26 +37,35 @@ export default function OrganizePage() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  async function guard(label: string, fn: () => Promise<void>) {
+  async function guard(label: string, fn: () => Promise<{ contractAddress?: string } | void>) {
     setBusy(true);
+    setDeployingLabel(label);
     const txId = Math.random().toString(36).substring(7);
     try {
-      await fn();
+      const result = await fn();
       await refresh();
-      setTxHistory(prev => [{ id: txId, type: label, status: 'success', timestamp: new Date() }, ...prev]);
+      setTxHistory(prev => [{
+        id: txId,
+        type: label,
+        status: 'success',
+        timestamp: new Date(),
+        contractAddress: result?.contractAddress,
+      }, ...prev]);
     } catch (e) {
       setTxHistory(prev => [{ id: txId, type: label, status: 'error', error: String(e), timestamp: new Date() }, ...prev]);
     } finally {
       setBusy(false);
+      setDeployingLabel(null);
     }
   }
 
   const onDeploy = () => guard('Deploy Party', async () => {
-    if (!session) throw new Error("Wallet not connected");
+    if (!session) throw new Error('Wallet not connected');
     const secret = generateSecret();
     const addr = await deployParty(session, Number(partySize), Number(entryFee), secret);
     setContractAddress(addr);
     saveSecret('organizer', addr, secret);
+    return { contractAddress: addr };
   });
 
   const onStartParty = () => guard('Start Party', async () => {
@@ -170,21 +180,28 @@ export default function OrganizePage() {
             {/* Organizer Controls */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <button type="button" onClick={onStartParty} disabled={isBusy || (status?.partyState !== 'READY' && status?.partyState !== 'NOT_STARTED')}
-                className="glow-button rounded-xl bg-cyan-600/30 hover:bg-cyan-600/50 px-4 py-4 font-medium border border-cyan-400/30 disabled:opacity-30 transition-all text-cyan-100">
+                className="glow-button rounded-xl bg-cyan-600/40 hover:bg-cyan-600/60 px-4 py-4 font-medium border border-cyan-400/30 disabled:opacity-50 transition-all text-cyan-100 disabled:bg-cyan-900/40 disabled:text-cyan-400/50 disabled:border-cyan-800/30">
                 Start Party
               </button>
               <button type="button" onClick={onCloseEntry} disabled={isBusy || status?.partyState !== 'STARTED'}
-                className="glow-button rounded-xl bg-black/40 hover:bg-black/60 px-4 py-4 font-medium border border-white/10 disabled:opacity-30 transition-all text-zinc-300">
+                className="glow-button rounded-xl bg-white/10 hover:bg-white/20 px-4 py-4 font-medium border border-white/20 disabled:opacity-50 transition-all text-zinc-100 disabled:bg-white/5 disabled:text-zinc-500 disabled:border-white/5">
                 Close Doors
               </button>
               <button type="button" onClick={onClaimFees} disabled={isBusy || status?.partyState !== 'DOORS_CLOSED'}
-                className="glow-button rounded-xl bg-success/20 hover:bg-success/40 px-4 py-4 font-medium border border-success/30 disabled:opacity-30 transition-all text-emerald-200">
+                className="glow-button rounded-xl bg-emerald-600/30 hover:bg-emerald-600/50 px-4 py-4 font-medium border border-emerald-400/30 disabled:opacity-50 transition-all text-emerald-100 disabled:bg-emerald-900/30 disabled:text-emerald-500/50 disabled:border-emerald-800/30">
                 Claim Fees
               </button>
             </div>
           </div>
         )}
       </div>
+
+      {/* Loading card — shown while any tx is in-flight */}
+      {deployingLabel && (
+        <div className="mt-6">
+          <TxLoadingCard label={deployingLabel} />
+        </div>
+      )}
 
       {txHistory.length > 0 && (
         <div className="mt-8 space-y-3">
