@@ -7,10 +7,12 @@ export function generateSecret(): Uint8Array {
 }
 
 export function saveSecret(role: 'organizer' | 'attendee', contractAddress: string, secret: Uint8Array) {
+  if (typeof window === 'undefined') return;
   localStorage.setItem(`private-party:${role}:${contractAddress}`, toHex(secret));
 }
 
 export function loadSecret(role: 'organizer' | 'attendee', contractAddress: string): Uint8Array | null {
+  if (typeof window === 'undefined') return null;
   const hex = localStorage.getItem(`private-party:${role}:${contractAddress}`);
   return hex ? fromHex(hex) : null;
 }
