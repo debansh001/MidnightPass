@@ -20,14 +20,14 @@ export interface NetworkConfig {
 const NETWORKS: Record<NetworkName, NetworkConfig> = {
   preprod: {
     networkId: 'preprod',
-    indexerUri: 'https://indexer.preprod.midnight.network/api/v1/graphql',
-    indexerWsUri: 'wss://indexer.preprod.midnight.network/api/v1/graphql/ws',
+    indexerUri: 'https://indexer.preprod.midnight.network/api/v4/graphql',
+    indexerWsUri: 'wss://indexer.preprod.midnight.network/api/v4/graphql/ws',
     proofServerUri: 'https://proof-server.preprod.midnight.network',
   },
   preview: {
     networkId: 'preview',
-    indexerUri: 'https://indexer.preview.midnight.network/api/v1/graphql',
-    indexerWsUri: 'wss://indexer.preview.midnight.network/api/v1/graphql/ws',
+    indexerUri: 'https://indexer.preview.midnight.network/api/v4/graphql',
+    indexerWsUri: 'wss://indexer.preview.midnight.network/api/v4/graphql/ws',
     proofServerUri: 'https://proof-server.preview.midnight.network',
   },
 };
@@ -89,13 +89,16 @@ function createPrivateStateProvider() {
   };
 }
 
-// ─── patched public data provider ───────────────────────────────────────────
 
-function createPatchedPublicDataProvider(queryUrl: string, subscriptionUrl: string) {
-  const base = indexerPublicDataProvider(queryUrl, subscriptionUrl);
-  return {
-    ...base,
-    async queryContractState(contractAddress: string) {
+// ─── poll for state ──────────────────────────────────────────────────────────
+
+export async function pollForState(
+  queryUrl: string,
+  contractAddress: string,
+  { retries = 20, delayMs = 1500 }: { retries?: number; delayMs?: number } = {},
+): Promise<string> {
+  for (let i = 0; i < retries; i++) {
+    try {
       const res = await fetch(queryUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -108,36 +111,19 @@ function createPatchedPublicDataProvider(queryUrl: string, subscriptionUrl: stri
           variables: { address: contractAddress },
         }),
       });
-      const json = await res.json();
-      const state = json?.data?.contractAction?.state;
-      return state ? { state } : null;
-    },
-  };
-}
-
-// ─── poll for state ──────────────────────────────────────────────────────────
-
-export async function pollForState(
-  queryUrl: string,
-  contractAddress: string,
-  { retries = 20, delayMs = 1500 }: { retries?: number; delayMs?: number } = {},
-): Promise<string> {
-  for (let i = 0; i < retries; i++) {
-    const res = await fetch(queryUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query: `
-          query ContractState($address: String!) {
-            contractAction(address: $address) { state }
-          }
-        `,
-        variables: { address: contractAddress },
-      }),
-    });
-    const json = await res.json();
-    const state = json?.data?.contractAction?.state;
-    if (state) return state as string;
+      
+      if (res.ok) {
+        const text = await res.text();
+        if (text) {
+          const json = JSON.parse(text);
+          const state = json?.data?.contractAction?.state;
+          if (state) return state as string;
+        }
+      }
+    } catch (e) {
+      console.warn('pollForState fetch error:', e);
+      // swallow error and wait for the next polling iteration
+    }
     await new Promise((r) => setTimeout(r, delayMs));
   }
   throw new Error(`Timed out waiting for contract state at ${contractAddress}`);
@@ -251,7 +237,7 @@ export async function createConnectedSession(
   };
 
   const privateStateProvider = createPrivateStateProvider();
-  const publicDataProvider = createPatchedPublicDataProvider(
+  const publicDataProvider = indexerPublicDataProvider(
     config.indexerUri,
     config.indexerWsUri,
   );

@@ -64,6 +64,13 @@ async function call(
   args: unknown[],
 ) {
   const cc = await getCompiledContract();
+
+  await session.providers.privateStateProvider.setContractAddress(contractAddress);
+  const existingState = await session.providers.privateStateProvider.get(PRIVATE_STATE_ID);
+  if (!existingState) {
+    await session.providers.privateStateProvider.set(PRIVATE_STATE_ID, {});
+  }
+
   await (submitCallTxAsync as any)(session.providers, {
     compiledContract: cc,
     contractAddress,
