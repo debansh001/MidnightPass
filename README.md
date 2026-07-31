@@ -13,7 +13,7 @@
     <img src="https://img.shields.io/badge/TailwindCSS-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white" alt="TailwindCSS">
   </p>
 
-  ### [🔗 Live Demo](https://midnightpass-preview.vercel.app/) | [📺 Demo Video](https://www.youtube.com/watch?v=dQw4w9WgXcQ)
+  ### [🔗 Live Demo](https://midnightpass-preview.vercel.app/) | [📺 Demo Video](https://youtu.be/zp03Yy1szvE)
 </div>
 
 ---
