@@ -10,8 +10,8 @@
     "sync:assets": "node scripts/sync-zk-assets.mjs"
   },
   "dependencies": {
-    "@midnight-ntwrk/compact-runtime": "0.16.0",
     "@midnight-ntwrk/compact-js": "2.5.0",
+    "@midnight-ntwrk/compact-runtime": "0.16.0",
     "@midnight-ntwrk/ledger-v8": "8.0.3",
     "@midnight-ntwrk/midnight-js-contracts": "4.0.4",
     "@midnight-ntwrk/midnight-js-fetch-zk-config-provider": "4.0.4",
@@ -25,13 +25,14 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@midnight-ntwrk/dapp-connector-api": "^4.0.1",
+    "@tailwindcss/postcss": "^4.0.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "typescript": "^5.7.0",
+    "prisma": "^5.10.0",
     "stream-browserify": "^3.0.0",
-    "@tailwindcss/postcss": "^4.0.0",
     "tailwindcss": "^4.0.0",
-    "prisma": "^5.10.0"
+    "typescript": "^5.7.0"
   }
 }
