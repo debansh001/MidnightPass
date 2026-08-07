@@ -25,10 +25,12 @@ jobs:
     - name: Generate Prisma Client
       run: npx prisma generate
 
-    # Assuming compact compiler is installed, or omit it if not available in standard ubuntu.
-    # We will skip compiling compact in CI since it requires installing the compact CLI.
-    # Instead, we assume ZK assets are committed, or we can install the CLI if needed.
-    # For now, we will verify the Next.js build passes.
+    - name: Run Compact Compiler
+      run: npm run compact
+      continue-on-error: true # Might fail if compact compiler is not in PATH
+
+    - name: Run Tests
+      run: npm run test
 
     - name: Build Next.js app
       run: npm run build

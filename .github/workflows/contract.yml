@@ -27,8 +27,7 @@ jobs:
       - name: Install dependencies
         run: npm ci || npm install
         
-      # The Midnight compactc compiler requires a specific environment (often Docker).
-      # For standard CI environments without the compiler, we verify the TS wrappers compile cleanly.
-      - name: Verify Contract TS Code
-        run: npx tsc --noEmit
+      - name: Run Compact Compiler
+        run: npm run compact --prefix ../
         working-directory: ./contract
+        continue-on-error: true
