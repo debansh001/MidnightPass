@@ -5,6 +5,10 @@
   
   **The privacy-first party and event management DApp on the Midnight Network**
 
+  [![CI Pipeline](https://github.com/debansh001/MidnightPass/actions/workflows/ci.yml/badge.svg)](https://github.com/debansh001/MidnightPass/actions/workflows/ci.yml)
+  [![Frontend CI](https://github.com/debansh001/MidnightPass/actions/workflows/frontend.yml/badge.svg)](https://github.com/debansh001/MidnightPass/actions/workflows/frontend.yml)
+  [![Contract CI](https://github.com/debansh001/MidnightPass/actions/workflows/contract.yml/badge.svg)](https://github.com/debansh001/MidnightPass/actions/workflows/contract.yml)
+
   <p>
     <img src="https://img.shields.io/badge/Midnight-Network-purple?style=for-the-badge" alt="Midnight Network">
     <img src="https://img.shields.io/badge/Compact-Language-blue?style=for-the-badge" alt="Compact">
@@ -102,7 +106,7 @@ The core of Midnight Pass is the `private-party.compact` contract, written in Mi
 
 | Detail | Link |
 | :--- | :--- |
-| **Contract Details** | [`c1cd2411...41d58`](https://explorer.preview.midnight.network/contracts/c1cd2411528b6fb6cebaf55821fd22fdb60111d0ca99e0943945475ff0e41d58) |
+| **Preprod Contract Address** | [`c1cd2411...41d58`](https://explorer.preview.midnight.network/contracts/c1cd2411528b6fb6cebaf55821fd22fdb60111d0ca99e0943945475ff0e41d58) |
 | **Transaction Summary** | [`ff9ffd04...8c218`](https://explorer.preview.midnight.network/transactions/ff9ffd0475948b7f79a4b1a3382f641538bc2949a3f3641a64089260f448c218) |
 
 <div align="center">
